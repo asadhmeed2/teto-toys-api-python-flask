@@ -30,6 +30,10 @@ def submit_contact():
     subject = html.escape(subject) if subject else None
     message = html.escape(message)
 
+    # Bounds match the columns (checked after encoding, which grows the text).
+    if len(name) > 120 or len(email) > 255 or len(subject or '') > 255 or len(message) > 5000:
+        return jsonify({'error': 'validation_error', 'error_description': 'name up to 120, email and subject up to 255, message up to 5000 characters.'}), 400
+
     try:
         db.session.execute(
             db.text(

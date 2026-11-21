@@ -36,7 +36,7 @@ AUTH_BURST = int(os.getenv('RATE_LIMIT_AUTH_BURST', str(AUTH_LIMIT)))
 
 STRICT_PREFIXES = [
     p.strip()
-    for p in os.getenv('RATE_LIMIT_STRICT_PREFIXES', '/api/auth').split(',')
+    for p in os.getenv('RATE_LIMIT_STRICT_PREFIXES', '/api/auth,/api/contact').split(',')
     if p.strip()
 ]
 

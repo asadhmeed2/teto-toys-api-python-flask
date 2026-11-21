@@ -98,7 +98,7 @@ def login():
             return jsonify({'error': 'invalid_grant', 'error_description': 'Invalid email or password.'}), 401
         if not user.is_active:
             record_failure(email)
-            return jsonify({'error': 'invalid_grant', 'error_description': 'Account is deactivated.'}), 401
+            return jsonify({'error': 'invalid_grant', 'error_description': 'Invalid email or password.'}), 401
         if not bcrypt.checkpw(password.encode(), user.password_hash.encode()):
             record_failure(email)
             return jsonify({'error': 'invalid_grant', 'error_description': 'Invalid email or password.'}), 401
@@ -239,15 +239,21 @@ def forgot_password():
 
     try:
         user = User.query.filter_by(email=email).first()
-        if user and user.is_active:
+        # One reset email per account per 5 min (key shared with C#/node): the per-IP limiter
+        # can't stop a botnet flooding one inbox.
+        if user and user.is_active and _redis().set(f'reset_cooldown:{user.user_id}', 1, ex=300, nx=True):
             token = secrets.token_hex(32)
             _redis().setex(f'reset:{_h(token)}', 15 * 60, user.user_id)
             reset_link = f"{current_app.config['FRONTEND_BASE_URL']}/reset-password?token={token}"
-            send_password_reset_email(
-                user.email, reset_link,
-                current_app.config['RESEND_API_KEY'],
-                current_app.config['RESEND_FROM_EMAIL'],
-            )
+            # Log, don't fail: a send failure (bounce, quota, outage) must still return the generic 200, or 500-vs-200 tells an attacker which emails have accounts.
+            try:
+                send_password_reset_email(
+                    user.email, reset_link,
+                    current_app.config['RESEND_API_KEY'],
+                    current_app.config['RESEND_FROM_EMAIL'],
+                )
+            except Exception as e:
+                current_app.logger.error(f'ForgotPassword email send failed: {e}')
         return jsonify({'message': 'If an account with that email exists, a password reset link has been sent.'}), 200
     except Exception as e:
         current_app.logger.error(f'ForgotPassword error: {e}')
